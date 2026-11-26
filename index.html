@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>5D 中国象棋 · 时空象棋</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0}
+  body{
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;
+    background:#eae4d9;color:#2c2721;overflow:hidden;
+    display:flex;flex-direction:column;
+    -webkit-font-smoothing:antialiased;
+    /* 手机上别让页面自己滚 / 回弹 / 长按选中，把触摸全留给画布 */
+    overscroll-behavior:none;-webkit-user-select:none;user-select:none;
+  }
+  /* ---------- 顶栏 ---------- */
+  header{
+    height:56px;flex:0 0 56px;display:flex;align-items:center;gap:14px;
+    padding:0 16px;background:#fffdf8;border-bottom:1px solid #dfd5c2;
+    box-shadow:0 1px 3px rgba(80,60,30,.06);z-index:5;
+  }
+  .logo{
+    width:30px;height:30px;border-radius:9px;flex:0 0 auto;
+    background:linear-gradient(135deg,#3b6fe0,#7c4ddb);
+    color:#fff;font:700 15px/30px "Georgia",serif;text-align:center;letter-spacing:-.5px;
+    box-shadow:0 2px 6px rgba(60,90,200,.35);
+  }
+  h1{font-size:15px;font-weight:700;margin:0;letter-spacing:.5px}
+  h1 small{font-weight:400;color:#8b8272;font-size:11px;margin-left:6px;letter-spacing:0}
+  .turn{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 8px;border-radius:999px;background:#f4efe4;border:1px solid #e3d9c5}
+  .dot{width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.06)}
+  .dot.r{background:#c8372d}
+  .dot.b{background:#2f2a24}
+  .turn b{font-size:13px}
+  .turn span{font-size:11.5px;color:#8b8272}
+  .turn .tag-ai{font-size:10px;padding:1.5px 6px;border-radius:5px;background:#efe6ff;color:#7c4ddb;font-weight:700;display:none}
+  .turn .tag-ai.on{display:inline-block}
+  .spacer{flex:1}
+  button{
+    font-family:inherit;font-size:12.5px;padding:7px 13px;border-radius:8px;cursor:pointer;
+    border:1px solid #dbd1bd;background:#fffdf8;color:#3a342b;transition:.15s;
+  }
+  button:hover{background:#f6f0e3;border-color:#c9bca2}
+  button:active{transform:translateY(1px)}
+  button.primary{background:#2f6fed;border-color:#2b63d4;color:#fff}
+  button.primary:hover{background:#3b7bf5}
+  /* ---------- 主体 ---------- */
+  #main{flex:1;display:flex;min-height:0}
+  #stage{flex:1;position:relative;min-width:0;overflow:hidden}
+  #cv{display:block;width:100%;height:100%;cursor:grab;touch-action:none;user-select:none}
+  #cv.dragging{cursor:grabbing}
+  #hint{
+    position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
+    background:rgba(255,253,248,.94);border:1px solid #ded4c0;border-radius:999px;
+    padding:7px 16px;font-size:12px;color:#6b6355;white-space:nowrap;
+    box-shadow:0 3px 10px rgba(80,60,30,.09);pointer-events:none;
+    display:flex;align-items:center;gap:14px;
+  }
+  #hint i{font-style:normal;display:inline-flex;align-items:center;gap:5px}
+  #zoom{
+    position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px;z-index:3;
+  }
+  #zoom button{
+    width:34px;height:34px;padding:0;border-radius:9px;font-size:16px;line-height:1;
+    background:rgba(255,253,248,.95);border:1px solid #ded4c0;color:#5a5245;
+    box-shadow:0 2px 6px rgba(80,60,30,.10);display:flex;align-items:center;justify-content:center;
+  }
+  #zoom button:hover{background:#fff;border-color:#c9bca2;color:#2f6fed}
+  #zoom button:active{transform:translateY(1px)}
+  .mk{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .mk.s{background:#3b82f6}
+  .mk.t{background:#8b5cf6;border-radius:2px;transform:rotate(45deg)}
+  .mk.c{background:#e0592b;border-radius:2px}
+  /* ---------- 终局结算条 / 复盘工具条 ----------
+     三条底部提示互斥：对局中 #hint、终局 #endBar、复盘 #rpBar */
+  #endBar,#rpBar{
+    position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
+    display:none;align-items:center;gap:10px;z-index:6;
+    background:rgba(255,253,248,.97);border:1px solid #ded4c0;border-radius:12px;
+    padding:8px 12px;font-size:12px;color:#4c4438;white-space:nowrap;
+    box-shadow:0 4px 16px rgba(80,60,30,.16);
+    max-width:calc(100% - 170px);
+  }
+  #endBar.on,#rpBar.on{display:flex}
+  #endBar .res{font-weight:700;font-size:13.5px}
+  #endBar .res.r{color:#c8372d}
+  #endBar .res.b{color:#2f2a24}
+  #endBar .stat{color:#8b8272;font-size:11.5px}
+  #endBar button,#rpBar button{padding:5px 10px;font-size:12px;border-radius:7px;flex:0 0 auto}
+  #endBar .x{border:none;background:none;font-size:17px;color:#a39880;padding:2px 6px;line-height:1}
+  #rpBar{flex-wrap:wrap;justify-content:center;gap:8px 9px;min-width:min(660px,calc(100% - 170px))}
+  #rpBar .rptitle{font-weight:700;color:#7c4ddb;white-space:nowrap}
+  #rpBar .rpn{font-variant-numeric:tabular-nums;color:#6b6355;white-space:nowrap;font-size:11.5px}
+  #rpBar .rplabel{
+    flex:1 1 100%;text-align:center;font-size:11.5px;color:#5a5245;
+    white-space:normal;line-height:1.45;min-width:0;
+  }
+  #rpBar .rplabel b.r{color:#c8372d}
+  #rpBar .rplabel b.b{color:#2f2a24}
+  #rpBar input[type=range]{flex:1 1 130px;min-width:96px;accent-color:#7c4ddb;height:18px;margin:0}
+  #rpBar .grp{display:flex;gap:5px;align-items:center;flex:0 0 auto}
+  #rpBar button{min-width:32px;padding:5px 8px}
+  #rpBar button.play{min-width:62px}
+  #rpBar button.exit{color:#8a4b1f}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button:disabled:hover{background:#fffdf8;border-color:#dbd1bd}
+  /* ---------- 侧栏 ---------- */
+  aside{
+    width:300px;flex:0 0 300px;background:#fffdf8;border-left:1px solid #dfd5c2;
+    display:flex;flex-direction:column;min-height:0;z-index:4;
+  }
+  .sec{padding:13px 15px;border-bottom:1px solid #efe7d8}
+  .sec h2{
+    font-size:11px;font-weight:700;letter-spacing:1.4px;color:#a39880;
+    margin:0 0 9px;text-transform:uppercase;
+  }
+  .status{display:flex;flex-direction:column;gap:6px}
+  .status .row{display:flex;justify-content:space-between;font-size:12.5px;color:#4c4438}
+  .status .row b{font-weight:600}
+  .check{
+    margin-top:2px;background:#fdecea;border:1px solid #f3c3bd;color:#b32e22;
+    border-radius:7px;padding:6px 9px;font-size:12px;font-weight:600;display:none;
+  }
+  .check.on{display:block}
+  .opt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px}
+  .opt .lbl{font-size:12.5px;color:#4c4438}
+  .seg{display:inline-flex;border:1px solid #ded4c0;border-radius:8px;overflow:hidden;background:#f7f1e4}
+  .seg button{border:none;border-radius:0;padding:4px 12px;font-size:12px;background:transparent;color:#7d7363;box-shadow:none}
+  .seg button:hover{background:#efe7d7;border:none}
+  .seg button.on[data-v="human"]{background:#2f6fed;color:#fff}
+  .seg button.on[data-v="ai"]{background:#7c4ddb;color:#fff}
+  .opt.col{flex-direction:column;align-items:stretch;gap:5px}
+  .seg.wide{display:flex;width:100%}
+  .seg.wide button{flex:1;padding:4px 0;font-size:11.5px;text-align:center}
+  .seg.wide button.on{background:#7c4ddb;color:#fff;font-weight:700}
+  table.lv{width:100%;border-collapse:collapse;margin:6px 0 8px;font-size:12.5px}
+  table.lv th{width:62px;text-align:left;vertical-align:top;padding:4px 6px 4px 0;color:#7c4ddb;font-weight:700;white-space:nowrap}
+  table.lv td{padding:4px 0;color:#4c4438;line-height:1.55;border-bottom:1px dashed #e8dfcb}
+  table.lv tr:last-child td{border-bottom:none}
+  .seg.wide button.on[data-v="master"]{background:linear-gradient(135deg,#b02a37,#7c1d4b)}
+  #lanes{display:flex;flex-direction:column;gap:5px;max-height:200px;overflow:auto}
+  .lane{
+    display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;
+    border:1px solid #ece2d0;background:#fbf7ee;cursor:pointer;font-size:12px;transition:.12s;
+  }
+  .lane:hover{background:#f5eddd}
+  .lane.act{border-color:#93b4f7;background:#eef4ff;box-shadow:0 0 0 2px #d6e4ff inset}
+  .lane.frz{opacity:.5}
+  .lane .pill{
+    font-size:9.5px;padding:1px 5px;border-radius:4px;background:#e8dfcd;color:#6b6355;font-weight:700;
+  }
+  .lane .pill.f{background:#d9d3c6;color:#8a8272}
+  .lane .nm{font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lane .tt{color:#a39880;font-variant-numeric:tabular-nums;font-size:11px}
+  #log{
+    flex:1;min-height:80px;overflow:auto;font-size:11.5px;line-height:1.65;
+    display:flex;flex-direction:column-reverse;gap:1px;padding-right:2px;
+  }
+  #log .li{display:flex;gap:6px;color:#5a5245}
+  #log .li b{flex:0 0 auto;font-weight:700}
+  #log .li b.r{color:#c8372d}
+  #log .li b.b{color:#2f2a24}
+  #log::-webkit-scrollbar,#lanes::-webkit-scrollbar,#rules::-webkit-scrollbar{width:6px}
+  #log::-webkit-scrollbar-thumb,#lanes::-webkit-scrollbar-thumb,#rules::-webkit-scrollbar-thumb{background:#ddd3bf;border-radius:3px}
+  /* ---------- 弹窗 ---------- */
+  #modal{
+    position:fixed;inset:0;background:rgba(40,32,20,.42);backdrop-filter:blur(3px);
+    display:none;align-items:center;justify-content:center;padding:24px;z-index:50;
+  }
+  #modal.on{display:flex}
+  .card{
+    background:#fffdf8;border-radius:16px;max-width:720px;width:100%;max-height:84vh;
+    display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(40,25,10,.3);
+    animation:pop .22s cubic-bezier(.2,.9,.3,1.2);
+  }
+  @keyframes pop{from{transform:scale(.94);opacity:0}to{transform:scale(1);opacity:1}}
+  .card header{
+    all:unset;display:flex;align-items:center;justify-content:space-between;
+    padding:16px 22px;border-bottom:1px solid #efe7d8;
+  }
+  .card header h3{margin:0;font-size:15px}
+  .x{border:none;background:none;font-size:20px;line-height:1;color:#a39880;cursor:pointer;padding:4px 8px;border-radius:6px}
+  .x:hover{background:#f3ecdd;color:#5a5245}
+  #rules{padding:18px 24px 26px;overflow:auto;font-size:13px;line-height:1.85;color:#443c30}
+  #rules h4{
+    margin:18px 0 6px;font-size:12.5px;color:#2f6fed;letter-spacing:.6px;
+    display:flex;align-items:center;gap:7px;
+  }
+  #rules h4::before{content:"";width:3px;height:13px;border-radius:2px;background:#2f6fed}
+  #rules h4:first-child{margin-top:0}
+  #rules p{margin:4px 0}
+  #rules code{
+    background:#f4eddf;border-radius:4px;padding:1px 5px;font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:11.5px;color:#8a4b1f;
+  }
+  #rules ul{margin:4px 0;padding-left:19px}
+  #rules li{margin:2px 0}
+  #rules .tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:5px;background:#eef4ff;color:#2f6fed;margin-right:4px;font-weight:700}
+  #rules .tag.p{background:#f3ecff;color:#7c4ddb}
+  #rules .tag.o{background:#fdece6;color:#d0522a}
+  /* ---------- 手机 / 窄屏 ---------- */
+  .only-mobile{display:none}
+  #scrim{
+    position:fixed;inset:0;background:rgba(40,32,20,.34);z-index:19;
+    display:none;opacity:0;transition:opacity .2s;
+  }
+  @media (max-width:820px){
+    header{height:50px;flex:0 0 50px;gap:8px;padding:0 10px}
+    h1{font-size:13.5px;letter-spacing:0}
+    h1 small{display:none}
+    .logo{width:26px;height:26px;border-radius:8px;font-size:13px;line-height:26px}
+    .turn{padding:4px 9px 4px 7px;gap:6px}
+    .turn b{font-size:12.5px}
+    .turn span{font-size:10.5px}
+    header button{padding:6px 10px;font-size:12px;border-radius:7px}
+    #btnFit{display:none}
+    .only-mobile{display:inline-block}
+    /* 侧栏改成从右边滑出的抽屉。
+       z-index 必须高过 #scrim（19）和 header（5），否则点不到里面任何按钮 */
+    aside{
+      display:flex;position:fixed;top:50px;right:0;bottom:0;width:min(88vw,330px);
+      transform:translateX(103%);transition:transform .24s cubic-bezier(.3,.9,.3,1);
+      box-shadow:-10px 0 34px rgba(40,25,10,.22);border-left:1px solid #dfd5c2;
+      z-index:40;overflow-y:auto;overscroll-behavior:contain;
+      -webkit-overflow-scrolling:touch;
+    }
+    aside.on{transform:none}
+    #scrim{top:50px;z-index:35}
+    #scrim.on{display:block;opacity:1}
+    #hint{
+      font-size:10.5px;padding:5px 10px;gap:9px;bottom:10px;
+      white-space:normal;max-width:calc(100% - 90px);line-height:1.5;
+    }
+    #hint i{white-space:nowrap}
+    #zoom{right:8px;bottom:10px;gap:8px}
+    #zoom button{width:38px;height:38px;font-size:17px}
+    /* 底部两条改成贴左铺开，右侧给缩放按钮让出位置 */
+    #endBar,#rpBar{
+      left:8px;right:56px;bottom:10px;transform:none;max-width:none;
+      min-width:0;flex-wrap:wrap;white-space:normal;gap:6px 8px;padding:7px 9px;
+    }
+    #endBar .stat{flex:1 1 100%;order:9}
+    #rpBar .rplabel{order:9}
+    #rpBar input[type=range]{flex:1 1 90px}
+  }
+  /* 复盘按钮窄屏用短文案，否则「退出复盘」四个字会把规则按钮挤出屏幕
+     （基础规则必须写在媒体查询之前，否则会把窄屏的 display:inline 压掉） */
+  #btnReplay .ts{display:none}
+  @media (max-width:560px){
+    header{gap:6px;padding:0 8px}
+    header button{padding:6px 7px;font-size:11.5px}
+    h1{display:none}            /* 窄屏只留 logo，把位置让给按钮（含复盘按钮） */
+    #turnWhere{display:none}
+    .turn{padding:3px 8px 3px 6px;gap:5px}
+    #hint{
+      font-size:10px;gap:6px;bottom:8px;left:8px;transform:none;
+      max-width:calc(100% - 76px);flex-wrap:wrap;justify-content:flex-start;
+    }
+    #btnReplay .tl{display:none}
+    #btnReplay .ts{display:inline}
+  }
+  /* 360~420px 的小屏：连「红方」指示也让位 —— 该谁走画布上有红/黑框提示 */
+  @media (max-width:420px){
+    .turn{display:none}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">5D</div>
+  <h1>时空象棋 <small>5D Chinese Chess</small></h1>
+  <div class="turn" id="turnChip">
+    <i class="dot r" id="turnDot"></i>
+    <b id="turnName">红方</b>
+    <span id="turnTag" class="tag-ai">电脑</span>
+    <span id="turnWhere">主线 · t0</span>
+  </div>
+  <div class="spacer"></div>
+  <button id="btnUndo">悔棋</button>
+  <button id="btnFit">全览</button>
+  <button id="btnNew">新局</button>
+  <button id="btnReplay" title="逐手回看本局（一局结束后自动出现复盘入口）" disabled>复盘</button>
+  <button id="btnRules" class="primary">规则</button>
+  <button id="btnMenu" class="only-mobile" title="对局设置">☰</button>
+</header>
+
+<div id="main">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="zoom">
+      <button id="zin" title="放大（滚轮向上）">+</button>
+      <button id="zout" title="缩小（滚轮向下）">−</button>
+      <button id="zfit" title="全览所有时间线">⤢</button>
+    </div>
+    <div id="hint">
+      <i><span class="mk s"></span>常规走子</i>
+      <i><span class="mk t"></span>时间穿越（落点开新时间线）</i>
+      <i><span class="mk c"></span>跨世界线（炮：同一刻吃原位上的子 / 马·士跳）</i>
+    </div>
+
+    <!-- 一局结束：结算 + 复盘入口 -->
+    <div id="endBar">
+      <span class="res" id="endRes">红方胜</span>
+      <span class="stat" id="endStat"></span>
+      <button id="btnEndReplay" class="primary">▶ 本局复盘</button>
+      <button id="btnEndNew">再来一局</button>
+      <button class="x" id="btnEndClose" title="关闭">×</button>
+    </div>
+
+    <!-- 复盘工具条：逐手回看本局 -->
+    <div id="rpBar">
+      <span class="rptitle">本局复盘</span>
+      <div class="grp">
+        <button id="rpFirst" title="回到开局">⏮</button>
+        <button id="rpPrev" title="上一手（←）">◀</button>
+        <button id="rpPlay" class="play" title="播放 / 暂停（空格）">▶ 播放</button>
+        <button id="rpNext" title="下一手（→）">▶</button>
+        <button id="rpLast" title="最后一手">⏭</button>
+      </div>
+      <input type="range" id="rpRange" min="0" max="1" value="0" step="1" title="拖动跳到任意一手" />
+      <span class="rpn" id="rpNum">第 0 / 0 手</span>
+      <button id="rpExit" class="exit" title="退出复盘（Esc）">退出复盘</button>
+      <div class="rplabel" id="rpLabel"></div>
+    </div>
+  </div>
+  <aside>
+    <div class="sec">
+      <h2>局面</h2>
+      <div class="status">
+        <div class="row"><span>当前时间线</span><b id="sLane">主线</b></div>
+        <div class="row"><span>时刻</span><b id="sTime">t0</b></div>
+        <div class="row"><span>可行动棋子</span><b id="sPiece">—</b></div>
+        <div class="row"><span>电脑</span><b id="sAi">—</b></div>
+      </div>
+      <div class="check" id="sCheck">被将军！</div>
+    </div>
+    <div class="sec">
+      <h2>对局</h2>
+      <div class="opt">
+        <span class="lbl">红方</span>
+        <div class="seg" data-side="r">
+          <button data-v="human" class="on">真人</button>
+          <button data-v="ai">电脑</button>
+        </div>
+      </div>
+      <div class="opt">
+        <span class="lbl">黑方</span>
+        <div class="seg" data-side="b">
+          <button data-v="human" class="on">真人</button>
+          <button data-v="ai">电脑</button>
+        </div>
+      </div>
+      <div class="opt col">
+        <span class="lbl">电脑棋力</span>
+        <div class="seg wide" id="segLvl">
+          <button data-v="easy">简单</button>
+          <button data-v="normal" class="on">普通</button>
+          <button data-v="hard">困难</button>
+          <button data-v="master">大师</button>
+        </div>
+      </div>
+    </div>
+    <div class="sec">
+      <h2>时间线</h2>
+      <div id="lanes"></div>
+    </div>
+    <div class="sec" style="flex:1;display:flex;flex-direction:column;min-height:0;border-bottom:none">
+      <h2>棋谱</h2>
+      <div id="log"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="scrim"></div>
+
+<div id="modal">
+  <div class="card">
+    <header>
+      <h3>规则：5D 中国象棋</h3>
+      <button class="x" id="btnClose">×</button>
+    </header>
+    <div id="rules"></div>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
