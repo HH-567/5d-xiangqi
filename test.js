@@ -794,5 +794,47 @@ console.log('\n— 9. 整盘 MCTS（可选实验开关，默认关闭） —');
     '站点默认仍是关闭 MCTS（已复原）');
 }
 
+console.log('\n— 10. 穿越着法不得把「自己的历史棋子」当成吃子目标 —');
+{
+  let seed = 20261128;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  let checked = 0, badTarget = 0, selfLand = 0, selfLandWithTarget = 0;
+  for (let g = 0; g < 5; g++) {
+    E.newGame();
+    for (let step = 0; step < 160 && !E.G.over; step++) {
+      const tl = E.curTl(), bi = E.timeOf(tl);
+      const cells = tl.boards[bi].cells;
+      const side = tl.boards[bi].side;
+      for (let i = 0; i < 90; i++) {
+        const p = cells[i];
+        if (!p || p.s !== side) continue;
+        for (const m of E.genMoves(tl, bi, i % 9, (i / 9) | 0)) {
+          if (m.kind !== 'lane' && m.kind !== 'chrono') continue;
+          checked++;
+          if (m.target && m.target.s === side) badTarget++;
+          const nb = E.tlById(m.tlId);
+          const q = nb && nb.boards[m.t] && nb.boards[m.t].cells[E.idx(m.x, m.y)];
+          if (q && q.id === p.id) { selfLand++; if (m.target) selfLandWithTarget++; }
+        }
+      }
+      const all = E.genAll(tl, bi);
+      if (!all.length) break;
+      const c = all[(rnd() * all.length) | 0];
+      if (!E.select(c.from.x, c.from.y)) break;
+      const mv = E.G.moves.find(mm => mm.kind === c.mv.kind && mm.x === c.mv.x &&
+        mm.y === c.mv.y && mm.tDest === c.mv.tDest && mm.t === c.mv.t && mm.tlId === c.mv.tlId);
+      if (!mv) break;
+      E.doMove(mv);
+    }
+  }
+  ok(checked > 0, '扫描到了穿越着法（' + checked + ' 条）');
+  ok(badTarget === 0, '没有穿越着法把「走子方自己的棋子」标成吃子目标');
+  ok(selfLand === 0 || selfLandWithTarget === 0,
+    '落回自己历史棋子（同 id）时不写 target（出现 ' + selfLand + ' 次）');
+  const ui = require('fs').readFileSync(require('path').join(__dirname, 'ui.js'), 'utf8');
+  ok(/\.t === pick\.mv\.t/.test(ui) && /\.tlId === pick\.mv\.tlId/.test(ui),
+    'UI 执行 AI 着法时比全字段（含 t / tlId），不会把穿越串到别的世界线');
+}
+
 console.log('\n结果: pass=' + pass + ' fail=' + fail);
 process.exit(fail ? 1 : 0);

@@ -558,7 +558,11 @@ function laneMoves(tl, bi, x, y, allLines) {
       if (!q) { if (r) return; }
       else if (!r || !(r.s === q.s && r.k === q.k && (q.id === undefined || r.id === q.id))) return;
     }
-    out.push({ kind: 'lane', tlId: nb.id, lane: nb.lane, t: k, x: tx, y: ty, target: q || null });
+    /* 只有真正吃到对方子才填 target。落点若是「这枚棋子自己的历史」（同 id、同色），
+       那是原地把过去位置接续上，不是吃子 —— 否则 doMove 会写「吃掉自己的马」，
+       simulateMove / wApply / wGenAll / MCTS 还会把它当成吃子收益，把 AI 带偏。 */
+    const target = (q && q.s !== p.s) ? q : null;
+    out.push({ kind: 'lane', tlId: nb.id, lane: nb.lane, t: k, x: tx, y: ty, target });
   };
 
   for (const s of [1, -1]) {

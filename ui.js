@@ -1001,8 +1001,11 @@
     thinking = false;
     if (!pick) { renderPanel(); return; }
     if (!select(pick.from.x, pick.from.y)) { renderPanel(); return; }
+    /* 必须比全字段：chrono / lane 没有 tDest（两边都是 undefined），
+       只比 kind/x/y/tDest 会把 AI 选的世界线/时刻串成同坐标的另一着法。 */
     const m = G.moves.find(mm => mm.kind === pick.mv.kind &&
-      mm.x === pick.mv.x && mm.y === pick.mv.y && mm.tDest === pick.mv.tDest);
+      mm.x === pick.mv.x && mm.y === pick.mv.y && mm.tDest === pick.mv.tDest &&
+      mm.t === pick.mv.t && mm.tlId === pick.mv.tlId);
     if (m) { doMove(m); startFly(); }
     renderPanel();
     scheduleAI();
